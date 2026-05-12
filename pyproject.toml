@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gridguard"
+version = "0.1.0"
+description = "GridGuard: harmful-coordination detection for communicating agents in local energy markets."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "transformers>=4.46",
+  "accelerate>=0.33",
+  "torch>=2.4",
+]
+
+[project.optional-dependencies]
+vllm = ["vllm>=0.6.0; platform_system == 'Linux'"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
