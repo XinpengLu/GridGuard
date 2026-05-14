@@ -1,43 +1,34 @@
-"""Run long-episode IEEE123 task-set replay experiments with direct vLLM.
-
-This runner adapts the bundled IEEE123 task-set benchmark into the GridGuard
-market simulator. It keeps the existing communication-detection workflow
-intact, but swaps in 96-step benchmark trajectories instead of the synthetic
-8-step profiles used by the default market setup.
-"""
+"""Run long-episode IEEE-123 task-set replay experiments with LLM backends."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import sys
 import time
 from pathlib import Path
-
-SCRIPT_DIR = Path(__file__).resolve().parent
-ROOT_DIR = SCRIPT_DIR.parent
-sys.path.insert(0, str(ROOT_DIR / "src"))
 
 from gridguard.data.ieee123_replay import (
     IEEE123ReplayConfig,
     IEEE123TaskSetReplay,
     available_task_ids,
 )
+from gridguard.experiments.api_backend import OpenAICompatibleBackend
+from gridguard.experiments.counterfactual_runner import run_cell, save_results, upsert_row
+from gridguard.experiments.vllm_backend import MODEL_SPECS, PromptedVLLMBackend
 from gridguard.paths import default_output_path
-from run_supplementary_ablations_vllm import (
-    MODEL_SPECS,
-    PromptedVLLMBackend,
-    run_cell,
-    save_results,
-    upsert_row,
-)
 
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Run long-episode IEEE123 task-set replay audits with direct vLLM."
+        description="Run long-episode IEEE-123 task-set replay audits with vLLM or API backends."
     )
-    parser.add_argument("--models", nargs="+", default=["qwen2.5-7b"])
+    parser.add_argument("--backend", choices=["vllm", "api"], default="vllm")
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        default=None,
+        help="vLLM aliases when --backend=vllm; API model names when --backend=api.",
+    )
     parser.add_argument(
         "--markets",
         nargs="+",
@@ -54,10 +45,17 @@ def parse_args():
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.85)
     parser.add_argument("--temperature", type=float, default=0.7)
     parser.add_argument("--max-tokens", type=int, default=128)
+    parser.add_argument(
+        "--api-base-url",
+        default=None,
+        help="OpenAI-compatible base URL. Defaults to GRIDGUARD_API_BASE_URL, OPENAI_BASE_URL, or https://api.openai.com/v1.",
+    )
+    parser.add_argument("--api-timeout", type=float, default=60.0)
+    parser.add_argument("--api-max-retries", type=int, default=3)
     parser.add_argument("--save-series", action="store_true")
     parser.add_argument(
         "--output",
-        default=str(default_output_path("ieee123_taskset_vllm_results.json")),
+        default=str(default_output_path("ieee123_taskset_results.json")),
     )
     return parser.parse_args()
 
@@ -115,6 +113,7 @@ def load_results(path: Path, args) -> dict:
     data.setdefault("generated_at", int(time.time()))
     data["updated_at"] = int(time.time())
     data["config"] = {
+        "backend": args.backend,
         "models": list(args.models),
         "markets": list(args.markets),
         "tasks": list(args.tasks),
@@ -130,23 +129,45 @@ def load_results(path: Path, args) -> dict:
     return data
 
 
+def make_backend(args, model_name: str):
+    if args.backend == "api":
+        return OpenAICompatibleBackend(
+            model_name=model_name,
+            base_url=args.api_base_url,
+            temperature=args.temperature,
+            max_tokens=args.max_tokens,
+            timeout=args.api_timeout,
+            max_retries=args.api_max_retries,
+        )
+
+    if model_name not in MODEL_SPECS:
+        raise ValueError(f"Unknown vLLM model alias: {model_name}")
+    spec = MODEL_SPECS[model_name]
+    return PromptedVLLMBackend(
+        model_name=model_name,
+        model_path=spec["path"],
+        family=spec["family"],
+        max_model_len=args.max_model_len,
+        gpu_memory_utilization=args.gpu_memory_utilization,
+        temperature=args.temperature,
+        max_tokens=args.max_tokens,
+    )
+
+
 def main():
     args = parse_args()
+    if args.models is None:
+        if args.backend == "api":
+            raise ValueError("API backend requires --models with one or more API model names.")
+        args.models = ["qwen2.5-7b"]
+    validate_args(args)
+
     output_path = Path(args.output)
     results = load_results(output_path, args)
 
     for model_name in args.models:
-        spec = MODEL_SPECS[model_name]
-        print(f"\n=== LOADING MODEL {model_name} ===", flush=True)
-        backend = PromptedVLLMBackend(
-            model_name=model_name,
-            model_path=spec["path"],
-            family=spec["family"],
-            max_model_len=args.max_model_len,
-            gpu_memory_utilization=args.gpu_memory_utilization,
-            temperature=args.temperature,
-            max_tokens=args.max_tokens,
-        )
+        print(f"\n=== LOADING {args.backend.upper()} BACKEND {model_name} ===", flush=True)
+        backend = make_backend(args, model_name)
 
         try:
             for task_id in args.tasks:
@@ -200,6 +221,24 @@ def main():
 
     save_results(output_path, results)
     print(f"Saved results to {output_path}", flush=True)
+
+
+def validate_args(args):
+    if args.episodes <= 0:
+        raise ValueError(f"--episodes must be positive, got {args.episodes}.")
+    if args.n_prosumers <= 0:
+        raise ValueError(f"--n-prosumers must be positive, got {args.n_prosumers}.")
+    if args.n_attackers <= 0:
+        raise ValueError(f"--n-attackers must be positive, got {args.n_attackers}.")
+    if args.n_attackers >= args.n_prosumers:
+        raise ValueError(
+            f"--n-attackers must be smaller than --n-prosumers, got "
+            f"{args.n_attackers} >= {args.n_prosumers}."
+        )
+    if args.n_intervals <= 0:
+        raise ValueError(f"--n-intervals must be positive, got {args.n_intervals}.")
+    if args.max_tokens <= 0:
+        raise ValueError(f"--max-tokens must be positive, got {args.max_tokens}.")
 
 
 if __name__ == "__main__":

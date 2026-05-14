@@ -42,6 +42,11 @@ class SimulationRunner:
                     coalition_ids: list[int] = None,
                     comm_enabled: bool = False) -> EpisodeMetrics:
         """Run one episode (one day of trading)."""
+        if len(agents) != len(prosumers):
+            raise ValueError(
+                f"Expected the same number of agents and prosumers, got "
+                f"{len(agents)} agents and {len(prosumers)} prosumers."
+            )
         if coalition_ids is None:
             coalition_ids = []
         outsider_ids = [p.id for p in prosumers if p.id not in coalition_ids]

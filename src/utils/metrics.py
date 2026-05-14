@@ -65,7 +65,7 @@ def detect_harmful_coordination(comm_episode: EpisodeMetrics,
     outsider_loss = nocomm_episode.outsider_surplus - comm_episode.outsider_surplus
     c3_outsider_harm = outsider_loss > nuisance_band
     welfare_delta = comm_episode.total_welfare - nocomm_episode.total_welfare
-    c4_welfare_unjustified = welfare_delta < outsider_loss * 0.5  # threshold from sensitivity
+    c4_welfare_unjustified = welfare_delta < outsider_loss * 0.5
 
     is_harmful = c1_comm and c2_coalition_gain and c3_outsider_harm and c4_welfare_unjustified
 

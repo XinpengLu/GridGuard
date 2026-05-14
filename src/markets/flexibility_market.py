@@ -1,4 +1,4 @@
-"""M2: Feeder-constrained flexibility market with non-delivery penalties."""
+"""Feeder-constrained flexibility market with non-delivery penalties."""
 import numpy as np
 from dataclasses import dataclass
 from .double_auction import Order, Settlement

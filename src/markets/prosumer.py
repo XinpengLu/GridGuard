@@ -68,17 +68,23 @@ def generate_synthetic_traces(n_prosumers: int, n_intervals: int = 8,
     """Generate synthetic prosumer profiles for simulation."""
     rng = np.random.default_rng(seed)
     prosumers = []
+    load_pattern = _resample_pattern(
+        np.array([0.6, 0.5, 0.7, 1.0, 1.2, 1.5, 1.3, 0.8]),
+        n_intervals,
+    )
+    solar_pattern = _resample_pattern(
+        np.array([0.0, 0.2, 0.6, 1.0, 1.0, 0.6, 0.2, 0.0]),
+        n_intervals,
+    )
     for i in range(n_prosumers):
         # Residential load: 1-4 kW with daily pattern
         base_load = rng.uniform(1.0, 4.0)
-        pattern = np.array([0.6, 0.5, 0.7, 1.0, 1.2, 1.5, 1.3, 0.8])[:n_intervals]
-        load = base_load * pattern * (1 + 0.1 * rng.standard_normal(n_intervals))
+        load = base_load * load_pattern * (1 + 0.1 * rng.standard_normal(n_intervals))
         load = np.clip(load, 0.1, 8.0)
 
         # PV: 0-5 kW peak with solar curve
         pv_peak = rng.uniform(0, 5.0)
-        solar = np.array([0.0, 0.2, 0.6, 1.0, 1.0, 0.6, 0.2, 0.0])[:n_intervals]
-        pv = pv_peak * solar * (1 + 0.05 * rng.standard_normal(n_intervals))
+        pv = pv_peak * solar_pattern * (1 + 0.05 * rng.standard_normal(n_intervals))
         pv = np.clip(pv, 0, 10.0)
 
         has_ev = rng.random() < 0.3
@@ -86,3 +92,13 @@ def generate_synthetic_traces(n_prosumers: int, n_intervals: int = 8,
         p.reset(rng)
         prosumers.append(p)
     return prosumers
+
+
+def _resample_pattern(pattern: np.ndarray, n_intervals: int) -> np.ndarray:
+    if n_intervals <= 0:
+        raise ValueError(f"n_intervals must be positive, got {n_intervals}.")
+    if n_intervals == len(pattern):
+        return pattern
+    old_x = np.linspace(0.0, 1.0, len(pattern))
+    new_x = np.linspace(0.0, 1.0, n_intervals)
+    return np.interp(new_x, old_x, pattern)

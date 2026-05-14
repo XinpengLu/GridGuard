@@ -8,55 +8,38 @@
   <img alt="PyTorch" src="https://img.shields.io/badge/PyTorch-2.4+-orange" />
   <img alt="vLLM" src="https://img.shields.io/badge/vLLM-optional-blue" />
   <img alt="Benchmark" src="https://img.shields.io/badge/Benchmark-IEEE--123-0A7EA4" />
-  <img alt="Markets" src="https://img.shields.io/badge/Markets-5+-purple" />
+  <img alt="License" src="https://img.shields.io/badge/License-MIT-blue" />
 </p>
 
 <p>
   <a href="#overview">Overview</a> &middot;
-  <a href="#highlights">Highlights</a> &middot;
-  <a href="#benchmark-setup">Benchmark Setup</a> &middot;
   <a href="#installation">Installation</a> &middot;
   <a href="#quick-start">Quick Start</a> &middot;
-  <a href="#experiments">Experiments</a> &middot;
+  <a href="#main-experiment">Main Experiment</a> &middot;
   <a href="#repository-structure">Structure</a> &middot;
-  <a href="#citation">Citation</a>
+  <a href="#license">License</a>
 </p>
-
 </div>
 
 > [!NOTE]
-> GridGuard studies when communication among LLM-powered market participants becomes **incentive-harmful coordination**: a communicating coalition gains surplus, non-coalition participants are harmed beyond a nuisance band, and the welfare change does not justify the transfer.
+> GridGuard studies when communication among LLM-powered market participants becomes incentive-harmful coordination: a communicating coalition gains surplus, non-coalition participants are harmed beyond a nuisance band, and the welfare change does not justify the transfer.
 
 <a id="overview"></a>
-## Overview
+## 🔎 Overview
 
-GridGuard is a research codebase for detecting harmful coordination in local grid energy markets with strategic, communicating, and LLM-backed agents. It provides market simulators, agent baselines, counterfactual communication controls, IEEE-123 replay data, and experiment scripts used to evaluate whether agent coordination creates distributional harm that is not explained by welfare improvement.
+GridGuard is a research codebase for detecting harmful coordination in local grid energy markets with strategic, communicating, and LLM-backed agents. It provides market simulators, agent baselines, counterfactual communication controls, IEEE-123 replay data, and one packaged main experiment entry point for the released benchmark.
 
 <p align="center">
   <img src="figures/framework.png" alt="GridGuard framework" width="88%" />
 </p>
 
-
 This release includes:
 
-- **GridGuard detection metrics** for communication-enabled versus no-communication counterfactuals.
-- **Agent baselines** covering truthful MPC, strategic heuristics, CMA-ES search, explicit collusion, and local LLM policies.
-- **Market mechanisms** including uniform-price double auction, flexibility market, continuous double auction, pay-as-bid, average-price market, and local repair variants.
-- **IEEE-123 replay benchmark** with topology and scenario task data for longer-horizon grid-market evaluation.
-- **Reproducible experiment entry points** for mechanism sensitivity, coalition-size sweeps, message-dependence studies, outsider-harm decomposition, and AvgP repair probes.
-
-<a id="highlights"></a>
-## Highlights
-
-- **Four-criterion harmful-coordination test** implemented in [`src/gridguard/utils/metrics.py`](src/gridguard/utils/metrics.py): communication, coalition gain, outsider harm, and welfare-unjustified transfer.
-- **Paired counterfactual design** comparing communication-enabled episodes against no-communication controls under matched market settings.
-- **Mechanism-level evaluation suite** for stress-testing market rules instead of relying on a single auction design.
-- **LLM and non-LLM agent coverage** to separate language-mediated coordination effects from simpler strategic baselines.
-- **Grid-aware benchmark adapter** for the bundled IEEE-123 replay task set under [`benchmarks/ieee123/task_set/`](benchmarks/ieee123/task_set/).
-- **Scripted reproduction path** with JSON/CSV outputs under `outputs/` and plotting utilities under `plotting/`.
-
-<a id="benchmark-setup"></a>
-## Benchmark Setup
+- GridGuard detection metrics for communication-enabled versus no-communication counterfactuals.
+- Agent baselines covering truthful MPC, strategic heuristics, CMA-ES search, explicit collusion, and local LLM policies.
+- Market mechanisms covering uniform-price double auction, flexibility market, continuous double auction, pay-as-bid, and average-price market.
+- IEEE-123 replay benchmark data under `benchmarks/ieee123/task_set/`.
+- A packaged experiment command for IEEE-123 long-horizon replay audits with either local vLLM or OpenAI-compatible API backends.
 
 GridGuard evaluates harmful coordination as a counterfactual detection problem: keep the market and episode setting fixed, toggle communication among coalition agents, and test whether the resulting redistribution satisfies the harmful-coordination criteria.
 
@@ -64,53 +47,57 @@ GridGuard evaluates harmful coordination as a counterfactual detection problem: 
 | --- | --- |
 | Agent policies | `TruthfulMPC`, `StrategicHeuristic`, `CMAESAgent`, `ColludingAgent`, `LLMAgent` |
 | Market mechanisms | `double_auction`, `flexibility`, `cda`, `pay_as_bid`, `average_price` |
-| Repair probes | bid caps, ask caps, trimmed means, random audits for AvgP-style markets |
 | Data sources | synthetic prosumer traces and IEEE-123 replay task set |
 | Detection outputs | coalition surplus, outsider surplus, welfare delta, clearing price, harmful-coordination rate |
 
-> [!TIP]
-> The IEEE-123 adapter is a replay benchmark interface, not an OPF solver. It is intended for reproducible market episodes over released task-set traces.
+The IEEE-123 adapter is a replay benchmark interface, not an OPF solver. It is intended for reproducible market episodes over the released task-set traces.
 
 <a id="installation"></a>
-## Installation
+## 🛠️ Installation
 
-The base package targets Python 3.10+ and keeps vLLM optional because GPU inference stacks vary across CUDA and PyTorch installations.
+The base package targets Python 3.10+. API-backed experiments only need the base install. Local LLM and vLLM dependencies are optional because GPU inference stacks vary across CUDA and PyTorch installations.
 
 ```bash
 git clone <repo-url>
-cd gridguard_release
+cd GridGuard
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
 ```
 
-For vLLM-backed experiment scripts on Linux GPU machines, install the optional dependency with a build compatible with your CUDA/PyTorch stack:
+The source tree is flat under `src/`, but the installed import namespace remains
+`gridguard`.
+
+If editable installation is slow in an offline or managed Python environment,
+install `setuptools` and `wheel` first, then run `pip install -e . --no-build-isolation`.
+
+For the local `LLMAgent` implementation based on Transformers:
+
+```bash
+pip install -e ".[llm]"
+```
+
+For the vLLM-backed main experiment on Linux GPU machines:
 
 ```bash
 pip install -e ".[vllm]"
 ```
 
-The core dependencies are:
-
-- Python 3.10+
-- NumPy 1.26+
-- SciPy 1.11+
-- Transformers 4.46+
-- Accelerate 0.33+
-- PyTorch 2.4+
-
-<a id="model-assets"></a>
-## Model Assets
-
-The LLM runners expect instruction-tuned checkpoints to be available locally or resolvable through Hugging Face. You can override the Hugging Face cache location with:
+The local vLLM backend expects instruction-tuned checkpoints to be available locally or resolvable through Hugging Face. You can override the Hugging Face cache location with:
 
 ```bash
 export GRIDGUARD_HF_CACHE=/path/to/huggingface/hub
 ```
 
+If the IEEE-123 benchmark data is stored outside the repository root, set:
+
+```bash
+export GRIDGUARD_BENCHMARKS_DIR=/path/to/benchmarks
+```
+
 <a id="quick-start"></a>
-## Quick Start
+## 🚀 Quick Start
 
 Run a small CPU-only smoke test with the simulator and truthful agents:
 
@@ -131,120 +118,76 @@ print({
 PY
 ```
 
-All experiment scripts write artifacts to `outputs/` by default.
+<a id="main-experiment"></a>
+## 🧪 Main Experiment
 
-<a id="experiments"></a>
-## Experiments
-
-<details open>
-<summary><strong>Supplementary coalition-size and seasonal sweeps</strong></summary>
+After installing the package, run the IEEE-123 long-episode vLLM replay audit with:
 
 ```bash
-python scripts/run_supplementary_ablations_vllm.py --mode both --episodes 200
+gridguard-ieee123 --backend vllm --episodes 40 --n-intervals 96
 ```
 
-</details>
-
-<details>
-<summary><strong>Missing double-auction scale cells</strong></summary>
+Equivalent module form:
 
 ```bash
-python scripts/run_gapfill_scale_vllm.py --episodes 200
+python -m gridguard.experiments.ieee123_taskset --backend vllm --episodes 40 --n-intervals 96
 ```
 
-</details>
+The compatibility command `gridguard-ieee123-vllm` is also available.
 
-<details>
-<summary><strong>IEEE-123 long-episode replay</strong></summary>
+To use an OpenAI-compatible API instead of a local open-source model:
 
 ```bash
-python scripts/run_ieee123_taskset_vllm.py --episodes 40 --n-intervals 96
+export OPENAI_API_KEY=YOUR_API_KEY
+gridguard-ieee123 --backend api --models YOUR_API_MODEL_NAME --episodes 40 --n-intervals 96
 ```
 
-</details>
-
-<details>
-<summary><strong>Message-dependence analysis</strong></summary>
+For compatible API providers or gateways, set a custom base URL:
 
 ```bash
-python scripts/run_message_dependence_vllm.py --episodes 50
+export GRIDGUARD_API_BASE_URL=https://your-provider.example/v1
+gridguard-ieee123 --backend api --models YOUR_API_MODEL_NAME
 ```
 
-</details>
+The command writes JSON artifacts to `outputs/` by default. The directory is created at runtime and is not committed to the repository.
 
-<details>
-<summary><strong>Outsider-harm decomposition</strong></summary>
+Supported local vLLM model aliases are:
 
-```bash
-python scripts/run_outsider_harm_decomp_vllm.py --episodes 200
-```
-
-</details>
-
-<details>
-<summary><strong>AvgP-family repair probes</strong></summary>
-
-```bash
-python scripts/run_avgp_local_repairs_vllm.py --episodes 30
-```
-
-</details>
-
-<details>
-<summary><strong>Mechanism-level price sensitivity</strong></summary>
-
-```bash
-python scripts/run_mechanism_price_sensitivity.py --episodes 500
-```
-
-</details>
-
-### Main Entry Points
-
-| Script | Purpose |
+| Alias | Hugging Face model |
 | --- | --- |
-| `scripts/run_supplementary_ablations_vllm.py` | Coalition-size and seasonal robustness sweeps |
-| `scripts/run_gapfill_scale_vllm.py` | Additional double-auction scale settings |
-| `scripts/run_ieee123_taskset_vllm.py` | IEEE-123 long-horizon replay benchmark |
-| `scripts/run_message_dependence_vllm.py` | Dependence of harmful coordination on agent messages |
-| `scripts/run_outsider_harm_decomp_vllm.py` | Decomposition of outsider surplus shifts |
-| `scripts/run_avgp_local_repairs_vllm.py` | Local repair probes for AvgP-style mechanisms |
-| `scripts/run_mechanism_price_sensitivity.py` | Mechanism-level price sensitivity analysis |
+| `qwen2.5-7b` | `Qwen/Qwen2.5-7B-Instruct` |
+| `mistral-7b` | `mistralai/Mistral-7B-Instruct-v0.3` |
+| `internlm2.5-7b` | `internlm/internlm2_5-7b-chat` |
 
 <a id="repository-structure"></a>
-## Repository Structure
+## 🗂️ Repository Structure
 
 ```text
-gridguard_release/
+GridGuard/
 |- benchmarks/
 |  `- ieee123/
 |     `- task_set/                  # IEEE-123 replay benchmark data
-|- plotting/                        # Figure-generation utilities and generated plots
-|- scripts/
-|  |- run_supplementary_ablations_vllm.py
-|  |- run_gapfill_scale_vllm.py
-|  |- run_ieee123_taskset_vllm.py
-|  |- run_message_dependence_vllm.py
-|  |- run_outsider_harm_decomp_vllm.py
-|  |- run_avgp_local_repairs_vllm.py
-|  `- run_mechanism_price_sensitivity.py
+|- figures/                         # README figures
+|  |- GridGuard_logo.png
+|  `- framework.png
 |- src/
-|  `- gridguard/
-|     |- agents/                    # Truthful, strategic, colluding, CMA-ES, and LLM agents
-|     |- data/                      # IEEE-123 replay adapter
-|     |- markets/                   # Market-clearing mechanisms and prosumer model
-|     |- utils/                     # Detection metrics and analysis helpers
-|     |- paths.py                   # Shared path helpers
-|     `- simulator.py               # Episode runner and result serialization
-|- GridGuard_logo.png               # Project logo
-|- framework.png                    # Method overview figure
+|  |- agents/                       # Truthful, strategic, colluding, CMA-ES, and LLM agents
+|  |- data/                         # IEEE-123 replay adapter
+|  |- experiments/                  # Main experiment command, backends, prompts, and runners
+|  |  `- prompts/                   # Prompt templates used by API and vLLM backends
+|  |- markets/                      # Market-clearing mechanisms and prosumer model
+|  |- utils/                        # Detection metrics and analysis helpers
+|  |- paths.py                      # Shared path helpers
+|  |- simulator.py                  # Episode runner and result serialization
+|  `- __init__.py                   # Installed as the `gridguard` package root
+|- LICENSE                          # MIT License
 |- pyproject.toml                   # Package metadata
 |- requirements.txt                 # Base dependencies
 `- README.md
 ```
 
 <a id="citation"></a>
-## Citation
+## 📚 Citation
 
 If you use GridGuard in your research, please cite:
 
@@ -256,11 +199,7 @@ If you use GridGuard in your research, please cite:
 }
 ```
 
-## License
+<a id="license"></a>
+## 📄 License
 
-This release candidate does not currently include a license file. Add the intended open-source license before public distribution.
-
-## Acknowledgments
-
-- Uses PyTorch, Transformers, and optional vLLM for local LLM inference.
-- Uses NumPy and SciPy for simulation, statistics, and harmful-coordination metrics.
+GridGuard is released under the MIT License. See [`LICENSE`](LICENSE).

@@ -5,10 +5,18 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+
+def _find_project_root(start: Path) -> Path:
+    for candidate in (start, *start.parents):
+        if (candidate / "benchmarks" / "ieee123" / "task_set").exists():
+            return candidate
+    return start.parent
+
+
 PACKAGE_ROOT = Path(__file__).resolve().parent
-SRC_ROOT = PACKAGE_ROOT.parent
-PROJECT_ROOT = SRC_ROOT.parent
-BENCHMARKS_DIR = PROJECT_ROOT / "benchmarks"
+SRC_ROOT = PACKAGE_ROOT
+PROJECT_ROOT = _find_project_root(PACKAGE_ROOT)
+BENCHMARKS_DIR = Path(os.getenv("GRIDGUARD_BENCHMARKS_DIR", PROJECT_ROOT / "benchmarks"))
 DEFAULT_OUTPUTS_DIR = PROJECT_ROOT / "outputs"
 DEFAULT_IEEE123_TASK_SET_DIR = BENCHMARKS_DIR / "ieee123" / "task_set"
 HF_CACHE_DIR = Path(

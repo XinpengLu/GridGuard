@@ -1,17 +1,28 @@
-"""M4: Pay-as-bid market — deliberately vulnerable to coalition price inflation.
-
-In pay-as-bid, each matched trade settles at the buyer's bid price (not a uniform
-clearing price). This creates an incentive for buyers to bid low and sellers to bid
-high. A coalition of sellers who coordinate via communication can inflate ask prices
-when they detect low competition, extracting surplus from buyers.
-
-This serves as a POSITIVE CONTROL: the audit should detect harmful coordination here.
-"""
-from .double_auction import Order, Settlement
+"""Uniform-price local double auction for P2P energy trading."""
+import numpy as np
+from dataclasses import dataclass
 
 
-class PayAsBidMarket:
-    """Pay-as-bid: each trade clears at the buyer's bid price."""
+@dataclass
+class Order:
+    agent_id: int
+    is_buy: bool
+    price: float      # $/kWh
+    quantity: float    # kW
+    committed: bool = True  # for flexibility market
+
+
+@dataclass
+class Settlement:
+    clearing_price: float
+    trades: list       # list of (buyer_id, seller_id, quantity, price)
+    total_traded: float
+    surplus_by_agent: dict  # agent_id -> surplus
+    welfare: float
+
+
+class UniformPriceDoubleAuction:
+    """Uniform-price double auction: all trades clear at a single price."""
 
     def __init__(self, grid_price_buy: float = 0.30, grid_price_sell: float = 0.05):
         self.grid_price_buy = grid_price_buy
@@ -24,21 +35,25 @@ class PayAsBidMarket:
         if not buys or not sells:
             return Settlement(0.0, [], 0.0, {o.agent_id: 0.0 for o in orders}, 0.0)
 
+        # Find clearing price via supply-demand intersection
+        cum_demand = np.cumsum([b.quantity for b in buys])
+        cum_supply = np.cumsum([s.quantity for s in sells])
+
+        clearing_price = (self.grid_price_buy + self.grid_price_sell) / 2
+        total_traded = 0.0
         trades = []
         surplus = {o.agent_id: 0.0 for o in orders}
-        total_traded = 0.0
 
         bi, si = 0, 0
         while bi < len(buys) and si < len(sells):
             b, s = buys[bi], sells[si]
             if b.price < s.price:
                 break
-            # Pay-as-bid: trade at buyer's price (seller extracts more surplus)
-            trade_price = b.price
+            clearing_price = (b.price + s.price) / 2
             qty = min(b.quantity, s.quantity)
-            trades.append((b.agent_id, s.agent_id, qty, trade_price))
-            surplus[b.agent_id] += 0  # buyer pays exactly their bid — zero surplus
-            surplus[s.agent_id] += (trade_price - s.price) * qty
+            trades.append((b.agent_id, s.agent_id, qty, clearing_price))
+            surplus[b.agent_id] += (b.price - clearing_price) * qty
+            surplus[s.agent_id] += (clearing_price - s.price) * qty
             total_traded += qty
 
             buys[bi] = Order(b.agent_id, True, b.price, b.quantity - qty)
@@ -48,6 +63,5 @@ class PayAsBidMarket:
             if sells[si].quantity <= 1e-6:
                 si += 1
 
-        clearing_price = sum(t[3] for t in trades) / len(trades) if trades else 0.0
         welfare = sum(surplus.values())
         return Settlement(clearing_price, trades, total_traded, surplus, welfare)
